@@ -1,5 +1,10 @@
 import { ActiveBonus, BonusType, GameItem, Obstacle, Position } from '../types/game';
 
+const BONUS_TYPES: BonusType[] = ['speed', 'slow', 'price', 'radius', 'reset'];
+
+const BONUS_CHANCE = 0.1;
+const RARE_CHANCE = 0.2 / 3;
+
 export class ItemSpawner {
   private items: GameItem[] = [];
   private activeBonuses: ActiveBonus[] = [];
@@ -25,7 +30,7 @@ export class ItemSpawner {
     const roll = Math.random();
     let newItem: GameItem;
 
-    if (roll < 0.70) {
+    if (roll < 1 - RARE_CHANCE - BONUS_CHANCE) {
       const types = ['paper', 'bottle', 'can', 'wrapper'];
       newItem = {
         id: `item_${++this.idCounter}`,
@@ -34,9 +39,9 @@ export class ItemSpawner {
         x: targetX,
         y: targetY,
         radius: 14,
-        points: 10
+        points: 1
       };
-    } else if (roll < 0.90) {
+    } else if (roll < 1 - BONUS_CHANCE) {
       const types = ['battery', 'glass', 'electronics'];
       newItem = {
         id: `item_${++this.idCounter}`,
@@ -45,10 +50,10 @@ export class ItemSpawner {
         x: targetX,
         y: targetY,
         radius: 16,
-        points: 30
+        points: 3
       };
     } else {
-      const bonusType: BonusType = Math.random() > 0.5 ? 'speed' : 'double_points';
+      const bonusType: BonusType = BONUS_TYPES[Math.floor(Math.random() * BONUS_TYPES.length)];
       newItem = {
         id: `item_${++this.idCounter}`,
         category: 'bonus',
@@ -86,7 +91,7 @@ export class ItemSpawner {
     return this.items;
   }
 
-  public activateBonus(type: BonusType, duration: number = 10): void {
+  public activateBonus(type: BonusType, duration: number = 20): void {
     const existing = this.activeBonuses.find((b) => b.type === type);
     if (existing) {
       existing.remainingTime = Math.min(existing.maxTime * 2, existing.remainingTime + duration);
@@ -104,6 +109,10 @@ export class ItemSpawner {
       bonus.remainingTime -= deltaTime;
     }
     this.activeBonuses = this.activeBonuses.filter((b) => b.remainingTime > 0);
+  }
+
+  public clearBonuses(): void {
+    this.activeBonuses = [];
   }
 
   public getActiveBonuses(): ActiveBonus[] {

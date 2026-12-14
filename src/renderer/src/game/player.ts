@@ -1,0 +1,92 @@
+import { Obstacle } from '../types/game';
+
+const KEY_LEFT = ['KeyA', 'ArrowLeft'];
+const KEY_RIGHT = ['KeyD', 'ArrowRight'];
+const KEY_UP = ['KeyW', 'ArrowUp'];
+const KEY_DOWN = ['KeyS', 'ArrowDown'];
+const ALL_KEYS = [...KEY_LEFT, ...KEY_RIGHT, ...KEY_UP, ...KEY_DOWN];
+
+export class Player {
+  public x: number;
+  public y: number;
+  public readonly radius: number = 20;
+
+  private readonly baseSpeed: number = 240;
+  private readonly mapWidth: number;
+  private readonly mapHeight: number;
+  private pressedKeys: Set<string> = new Set();
+
+  constructor(mapWidth: number, mapHeight: number) {
+    this.mapWidth = mapWidth;
+    this.mapHeight = mapHeight;
+    this.x = mapWidth / 2;
+    this.y = mapHeight / 2;
+  }
+
+  public isMoveKey(code: string): boolean {
+    return ALL_KEYS.includes(code);
+  }
+
+  public handleKeyDown(code: string): void {
+    if (this.isMoveKey(code)) this.pressedKeys.add(code);
+  }
+
+  public handleKeyUp(code: string): void {
+    this.pressedKeys.delete(code);
+  }
+
+  public clearInput(): void {
+    this.pressedKeys.clear();
+  }
+
+  public reset(): void {
+    this.x = this.mapWidth / 2;
+    this.y = this.mapHeight / 2;
+    this.clearInput();
+  }
+
+  public update(deltaTime: number, obstacles: Obstacle[], speedMultiplier: number = 1): void {
+    const dt = Math.min(deltaTime, 0.05);
+
+    let dirX = (this.isAnyPressed(KEY_RIGHT) ? 1 : 0) - (this.isAnyPressed(KEY_LEFT) ? 1 : 0);
+    let dirY = (this.isAnyPressed(KEY_DOWN) ? 1 : 0) - (this.isAnyPressed(KEY_UP) ? 1 : 0);
+    if (dirX === 0 && dirY === 0) return;
+
+    const length = Math.hypot(dirX, dirY);
+    dirX /= length;
+    dirY /= length;
+
+    const step = this.baseSpeed * speedMultiplier * dt;
+
+    const newX = this.clamp(this.x + dirX * step, this.radius, this.mapWidth - this.radius);
+    if (!this.collidesWithAny(newX, this.y, obstacles)) {
+      this.x = newX;
+    }
+
+    const newY = this.clamp(this.y + dirY * step, this.radius, this.mapHeight - this.radius);
+    if (!this.collidesWithAny(this.x, newY, obstacles)) {
+      this.y = newY;
+    }
+  }
+
+  private isAnyPressed(codes: string[]): boolean {
+    return codes.some((code) => this.pressedKeys.has(code));
+  }
+
+  private clamp(value: number, min: number, max: number): number {
+    return Math.max(min, Math.min(value, max));
+  }
+
+  private collidesWithAny(x: number, y: number, obstacles: Obstacle[]): boolean {
+    for (const obs of obstacles) {
+      const closestX = this.clamp(x, obs.x, obs.x + obs.width);
+      const closestY = this.clamp(y, obs.y, obs.y + obs.height);
+      const dx = x - closestX;
+      const dy = y - closestY;
+      if (dx * dx + dy * dy < this.radius * this.radius) {
+        return true;
+      }
+    }
+    return false;
+  }
+}
