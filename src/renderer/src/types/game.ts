@@ -13,7 +13,7 @@ export interface Obstacle {
 }
 
 export type ItemCategory = 'trash_basic' | 'trash_rare' | 'bonus';
-export type BonusType = 'speed' | 'double_points';
+export type BonusType = 'speed' | 'slow' | 'price' | 'radius' | 'reset';
 
 export interface GameItem {
   id: string;
