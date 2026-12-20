@@ -6,6 +6,7 @@ import { ItemSpawner } from './game/spawner';
 import { Player } from './game/player';
 import { circlesOverlap } from './game/collision';
 import { ActiveBonus, BonusType, Obstacle } from './types/game';
+import { apiService, LeaderboardEntry, UserProfile } from './services/api';
 
 const canvasRef = ref<HTMLCanvasElement | null>(null);
 const formattedTime = ref('10:00');
@@ -13,6 +14,16 @@ const isUrgent = ref(false);
 const itemCount = ref(0);
 const score = ref(0);
 const activeBonuses = ref<ActiveBonus[]>([]);
+
+const currentUser = ref<UserProfile | null>(apiService.getCurrentUser());
+const authUsername = ref('');
+const authPassword = ref('');
+const authError = ref('');
+
+const isGameOver = ref(false);
+const isNewRecord = ref(false);
+const playerRank = ref<LeaderboardEntry | null>(null);
+const top20List = ref<LeaderboardEntry[]>([]);
 
 const MAP_WIDTH = 1600;
 const MAP_HEIGHT = 900;
@@ -43,7 +54,27 @@ const testObstacles: Obstacle[] = [
 let animationFrameId = 0;
 let lastTimestamp = 0;
 
+const handleAuth = async (mode: 'login' | 'register'): Promise<void> => {
+  authError.value = '';
+  try {
+    currentUser.value =
+      mode === 'login'
+        ? await apiService.login(authUsername.value, authPassword.value)
+        : await apiService.register(authUsername.value, authPassword.value);
+    authUsername.value = '';
+    authPassword.value = '';
+  } catch (err) {
+    authError.value = err instanceof Error ? err.message : 'Ошибка авторизации';
+  }
+};
+
+const handleLogout = (): void => {
+  apiService.logout();
+  currentUser.value = null;
+};
+
 const onKeyDown = (event: KeyboardEvent): void => {
+  if (document.activeElement?.tagName === 'INPUT') return;
   if (!player.isMoveKey(event.code)) return;
   event.preventDefault();
   player.handleKeyDown(event.code);
@@ -70,6 +101,8 @@ const resetSimulation = (): void => {
   npcManager.initNPCs(8);
   player.reset();
   score.value = 0;
+  isGameOver.value = false;
+  isNewRecord.value = false;
   spawner.clearBonuses();
   const currentItems = [...spawner.getItems()];
   currentItems.forEach((item) => spawner.removeItem(item.id));
@@ -104,6 +137,18 @@ const collectItems = (): void => {
   }
 };
 
+const finishRound = async (): Promise<void> => {
+  try {
+    const res = await apiService.submitScore(score.value);
+    isNewRecord.value = res.isNewRecord;
+    playerRank.value = res.currentUserRank;
+    top20List.value = res.top20;
+    currentUser.value = apiService.getCurrentUser();
+  } catch (err) {
+    console.error('Ошибка сохранения результата:', err);
+  }
+};
+
 const gameLoop = (timestamp: number): void => {
   const deltaTime = (timestamp - lastTimestamp) / 1000;
   lastTimestamp = timestamp;
@@ -117,6 +162,9 @@ const gameLoop = (timestamp: number): void => {
     npcManager.update(deltaTime, (pos) => {
       spawner.spawnFromNPC(pos, testObstacles);
     });
+  } else if (!isGameOver.value) {
+    isGameOver.value = true;
+    void finishRound();
   }
 
   formattedTime.value = timer.getFormattedTime();
@@ -127,7 +175,6 @@ const gameLoop = (timestamp: number): void => {
   render();
   animationFrameId = requestAnimationFrame(gameLoop);
 };
-
 const render = (): void => {
   const canvas = canvasRef.value;
   if (!canvas) return;
@@ -201,8 +248,49 @@ onUnmounted(() => {
       <span :class="['timer', { urgent: isUrgent }]">Время: {{ formattedTime }}</span>
       <span>Предметов на карте: {{ itemCount }}</span>
       <button @click="resetSimulation">Сброс</button>
+
+      <div v-if="currentUser" class="user-bar">
+        <span>Игрок: <b>{{ currentUser.username }}</b> (Рекорд: {{ currentUser.bestScore }})</span>
+        <button class="btn-secondary" @click="handleLogout">Выйти</button>
+      </div>
+      <div v-else class="auth-bar">
+        <input v-model="authUsername" placeholder="Никнейм" />
+        <input v-model="authPassword" type="password" placeholder="Пароль" />
+        <button @click="handleAuth('login')">Войти</button>
+        <button class="btn-secondary" @click="handleAuth('register')">Регистрация</button>
+        <span v-if="authError" class="auth-error">{{ authError }}</span>
+      </div>
     </div>
-    <canvas ref="canvasRef" :width="MAP_WIDTH" :height="MAP_HEIGHT" class="game-canvas"></canvas>
+
+    <div class="canvas-container">
+      <canvas ref="canvasRef" :width="MAP_WIDTH" :height="MAP_HEIGHT" class="game-canvas"></canvas>
+
+      <div v-if="isGameOver" class="gameover-overlay">
+        <div class="gameover-modal">
+          <h2>Время вышло!</h2>
+          <p class="final-score">Итоговые очки: <b>{{ score }}</b></p>
+          <p v-if="isNewRecord" class="new-record">Новый личный рекорд!</p>
+          <p v-if="playerRank">Ваше место в таблице: <b>#{{ playerRank.rank }}</b></p>
+          <p v-else class="hint">Войдите в аккаунт сверху, чтобы сохранять рекорды в db.json</p>
+
+          <div class="leaderboard-box">
+            <h3>Топ-20 игроков</h3>
+            <div v-if="top20List.length === 0" class="empty-lb">Пока нет записей</div>
+            <div
+              v-for="entry in top20List"
+              :key="entry.id"
+              :class="['lb-row', { me: currentUser?.id === entry.id }]"
+            >
+              <span>#{{ entry.rank }} {{ entry.username }}</span>
+              <span>{{ entry.bestScore }}</span>
+            </div>
+          </div>
+
+          <button @click="resetSimulation">Ещё раз</button>
+        </div>
+      </div>
+    </div>
+
     <div class="bonuses">
       <span v-if="activeBonuses.length === 0" class="bonuses-empty">Активных бонусов нет</span>
       <span v-for="bonus in activeBonuses" :key="bonus.type" class="bonus">
@@ -228,15 +316,120 @@ onUnmounted(() => {
 
 .hud {
   display: flex;
-  gap: 24px;
+  flex-wrap: wrap;
+  gap: 16px;
   align-items: center;
   padding: 10px 20px;
-  font-size: 18px;
+  font-size: 16px;
+}
+
+.user-bar,
+.auth-bar {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin-left: 12px;
+}
+
+.auth-bar input {
+  padding: 5px 8px;
+  border-radius: 4px;
+  border: 1px solid #555;
+  background: #2a2a2a;
+  color: white;
+  width: 110px;
+}
+
+.auth-error {
+  color: #ff6b6b;
+  font-size: 13px;
 }
 
 .timer.urgent {
   color: #ff4d4d;
   font-weight: bold;
+}
+
+.canvas-container {
+  position: relative;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+}
+
+.gameover-overlay {
+  position: absolute;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.78);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 8px;
+}
+
+.gameover-modal {
+  background: #242424;
+  border: 1px solid #444;
+  border-radius: 12px;
+  padding: 20px 28px;
+  min-width: 340px;
+  max-height: 90%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+}
+
+.final-score {
+  font-size: 20px;
+  margin: 0;
+}
+
+.new-record {
+  color: #2ecc71;
+  font-weight: bold;
+  margin: 0;
+}
+
+.hint {
+  color: #aaa;
+  font-size: 13px;
+  margin: 0;
+}
+
+.leaderboard-box {
+  width: 100%;
+  max-height: 220px;
+  overflow-y: auto;
+  background: #1a1a1a;
+  border-radius: 8px;
+  padding: 10px;
+  margin: 6px 0;
+}
+
+.leaderboard-box h3 {
+  margin: 0 0 8px 0;
+  font-size: 15px;
+  text-align: center;
+}
+
+.lb-row {
+  display: flex;
+  justify-content: space-between;
+  padding: 4px 8px;
+  border-radius: 4px;
+  font-size: 14px;
+}
+
+.lb-row.me {
+  background: rgba(77, 171, 247, 0.25);
+  font-weight: bold;
+}
+
+.empty-lb {
+  text-align: center;
+  color: #777;
+  font-size: 13px;
 }
 
 .bonuses {
@@ -274,6 +467,10 @@ button {
   background: #4caf50;
   color: white;
   font-weight: bold;
+}
+
+.btn-secondary {
+  background: #495057;
 }
 
 .game-canvas {
