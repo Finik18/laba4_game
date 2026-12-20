@@ -1,11 +1,17 @@
 class AudioManager {
   private bgm = new Audio('/assets/audio/bgm.mp3');
   private ambient = new Audio('/assets/audio/ambient_park.mp3');
+  private stepSound = new Audio('/assets/audio/step.wav');
+  private pickupSound = new Audio('/assets/audio/pickup.wav');
+  private tickSound = new Audio('/assets/audio/tick.wav');
+  private gongSound = new Audio('/assets/audio/gong.wav');
+
+  private lastStepTime = 0;
+  private lastTickTime = 0;
 
   constructor() {
     this.bgm.loop = true;
     this.bgm.volume = 0.4;
-
     this.ambient.loop = true;
     this.ambient.volume = 0.3;
   }
@@ -16,8 +22,10 @@ class AudioManager {
   }
 
   stopAll() {
-    this.bgm.pause(); this.bgm.currentTime = 0;
-    this.ambient.pause(); this.ambient.currentTime = 0;
+    this.bgm.pause();
+    this.bgm.currentTime = 0;
+    this.ambient.pause();
+    this.ambient.currentTime = 0;
   }
 
   setMusicEnabled(on: boolean) {
@@ -30,16 +38,34 @@ class AudioManager {
     else this.ambient.pause();
   }
 
-  play(name: 'step' | 'pickup' | 'tick' | 'gong') {
-    const paths = {
-      step: '/assets/audio/step.wav',
-      pickup: '/assets/audio/pickup.wav',
-      tick: '/assets/audio/tick.wav',
-      gong: '/assets/audio/gong.wav',
-    };
-    const a = new Audio(paths[name]);
-    a.volume = 0.7;
-    a.play().catch(() => {});
+  playStep() {
+    const now = performance.now();
+    if (now - this.lastStepTime < 300) return;
+    this.lastStepTime = now;
+    this.stepSound.currentTime = 0;
+    this.stepSound.volume = 0.3;
+    this.stepSound.play().catch(() => {});
+  }
+
+  playPickup() {
+    this.pickupSound.currentTime = 0;
+    this.pickupSound.volume = 0.7;
+    this.pickupSound.play().catch(() => {});
+  }
+
+  playTick() {
+    const now = performance.now();
+    if (now - this.lastTickTime < 900) return;
+    this.lastTickTime = now;
+    this.tickSound.currentTime = 0;
+    this.tickSound.volume = 0.7;
+    this.tickSound.play().catch(() => {});
+  }
+
+  playGong() {
+    this.gongSound.currentTime = 0;
+    this.gongSound.volume = 0.8;
+    this.gongSound.play().catch(() => {});
   }
 }
 

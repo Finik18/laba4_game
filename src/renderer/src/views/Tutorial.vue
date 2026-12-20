@@ -26,7 +26,8 @@ defineEmits(['back']);
 </script>
 
 <style scoped>
-.screen { display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 40px; max-width: 700px; margin: 0 auto; }
-.rules { text-align: left; line-height: 1.5; }
-ul { margin: 4px 0 12px 20px; }
+.screen { display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 100vh; gap: 16px; padding: 40px; background: #1a1a1a; color: white; }
+.rules { text-align: left; line-height: 1.6; max-width: 640px; background: #262626; padding: 24px; border-radius: 12px; }
+ul { margin: 6px 0 12px 20px; }
+button { padding: 12px 24px; cursor: pointer; border-radius: 8px; border: none; background: #4caf50; color: white; font-weight: bold; font-size: 16px; }
 </style>
