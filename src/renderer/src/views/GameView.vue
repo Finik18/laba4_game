@@ -1,11 +1,21 @@
 <template>
-  <div class="wrapper">
-    <div class="hud-simple">
-      <span>Очки: {{ score }}</span>
-      <span>Время: {{ formattedTime }}</span>
-      <span>Предметов: {{ itemCount }}</span>
-      <button @click="resetSimulation">Сброс</button>
-      <button @click="handlePause">Меню</button>
+  <div class="game-screen">
+    <div class="hud">
+      <div class="hud-left">
+        <div class="pill">Очки: <b>{{ score }}</b></div>
+        <div class="pill" v-if="activeBonuses.length > 0">
+          <span v-for="bonus in activeBonuses" :key="bonus.type" class="bonus">
+            <span class="dot" :style="{ backgroundColor: BONUS_COLORS[bonus.type] }"></span>
+            {{ Math.ceil(bonus.remainingTime) }}с
+          </span>
+        </div>
+      </div>
+      <div class="timer" :class="{ urgent: isUrgent }">{{ formattedTime }}</div>
+      <div class="hud-right">
+        <div class="pill">🗑 {{ itemCount }}</div>
+        <button class="hud-btn" @click="resetSimulation">Сброс</button>
+        <button class="hud-btn" @click="handlePause">Меню</button>
+      </div>
     </div>
     <canvas ref="canvasRef" :width="MAP_WIDTH" :height="MAP_HEIGHT" class="game-canvas"></canvas>
   </div>
@@ -18,7 +28,7 @@ import { NPCManager } from '../game/npc';
 import { ItemSpawner } from '../game/spawner';
 import { Player } from '../game/player';
 import { circlesOverlap } from '../game/collision';
-import { BonusType, Obstacle } from '../types/game';
+import { ActiveBonus, BonusType, Obstacle } from '../types/game';
 import { SPRITES } from '../game/sprites';
 import { audio } from '../game/audio';
 
@@ -26,8 +36,11 @@ const emit = defineEmits(['game-over', 'pause']);
 
 const canvasRef = ref<HTMLCanvasElement | null>(null);
 const formattedTime = ref('10:00');
+const isUrgent = ref(false);
 const itemCount = ref(0);
 const score = ref(0);
+const activeBonuses = ref<ActiveBonus[]>([]);
+let gameOverSent = false;
 
 const MAP_WIDTH = 1600;
 const MAP_HEIGHT = 900;
@@ -56,7 +69,7 @@ const testObstacles: Obstacle[] = [
 
 let animationFrameId = 0;
 let lastTimestamp = 0;
-let gameOverSent = false;
+let tickInterval: number | null = null;
 
 const mapImg = new Image(); mapImg.src = SPRITES.map;
 const playerImg = new Image(); playerImg.src = SPRITES.player;
@@ -80,6 +93,13 @@ const startSimulation = (): void => {
   timer.start();
   lastTimestamp = performance.now();
   animationFrameId = requestAnimationFrame(gameLoop);
+
+  if (tickInterval !== null) clearInterval(tickInterval);
+  tickInterval = window.setInterval(() => {
+    timer.update(0.25);
+    formattedTime.value = timer.getFormattedTime();
+    isUrgent.value = timer.isUrgentPhase();
+  }, 250);
 };
 
 const resetSimulation = (): void => {
@@ -121,31 +141,37 @@ const collectItems = (): void => {
 };
 
 const gameLoop = (timestamp: number): void => {
-  const deltaTime = (timestamp - lastTimestamp) / 1000;
-  lastTimestamp = timestamp;
+  try {
+    const deltaTime = (timestamp - lastTimestamp) / 1000;
+    lastTimestamp = timestamp;
 
-  timer.update(deltaTime);
-  spawner.updateBonuses(deltaTime);
+    timer.update(deltaTime);
+    spawner.updateBonuses(deltaTime);
 
-  if (!timer.isFinished()) {
-    const prevX = player.x;
-    const prevY = player.y;
-    player.update(deltaTime, testObstacles, getSpeedMultiplier());
-    if (player.x !== prevX || player.y !== prevY) audio.playStep();
-    collectItems();
-    npcManager.update(deltaTime, (pos) => { spawner.spawnFromNPC(pos, testObstacles); });
-  } else if (!gameOverSent) {
-    gameOverSent = true;
-    audio.playGong();
-    emit('game-over', score.value);
+    if (!timer.isFinished()) {
+      const prevX = player.x;
+      const prevY = player.y;
+      player.update(deltaTime, testObstacles, getSpeedMultiplier());
+      if (player.x !== prevX || player.y !== prevY) audio.playStep();
+      collectItems();
+      npcManager.update(deltaTime, (pos) => { spawner.spawnFromNPC(pos, testObstacles); });
+    } else if (!gameOverSent) {
+      gameOverSent = true;
+      audio.playGong();
+      emit('game-over', score.value);
+    }
+
+    if (timer.isUrgentPhase()) audio.playTick();
+
+    formattedTime.value = timer.getFormattedTime();
+    isUrgent.value = timer.isUrgentPhase();
+    itemCount.value = spawner.getItems().length;
+    activeBonuses.value = spawner.getActiveBonuses().map((bonus) => ({ ...bonus }));
+
+    render();
+  } catch (e) {
+    console.error('Game loop error:', e);
   }
-
-  if (timer.isUrgentPhase()) audio.playTick();
-
-  formattedTime.value = timer.getFormattedTime();
-  itemCount.value = spawner.getItems().length;
-
-  render();
   animationFrameId = requestAnimationFrame(gameLoop);
 };
 
@@ -197,7 +223,13 @@ onMounted(() => {
   window.addEventListener('keydown', onKeyDown);
   window.addEventListener('keyup', onKeyUp);
   window.addEventListener('blur', onWindowBlur);
-  audio.playAll();
+
+  try {
+    audio.playAll();
+  } catch (e) {
+    console.warn('Audio error:', e);
+  }
+
   startSimulation();
 });
 
@@ -206,41 +238,101 @@ onUnmounted(() => {
   window.removeEventListener('keyup', onKeyUp);
   window.removeEventListener('blur', onWindowBlur);
   cancelAnimationFrame(animationFrameId);
+  if (tickInterval !== null) clearInterval(tickInterval);
 });
 </script>
 
 <style scoped>
-.wrapper {
+.game-screen {
+  position: relative;
+  width: 100vw;
+  height: 100vh;
+  background: #0b1f12;
   display: flex;
-  flex-direction: column;
   align-items: center;
   justify-content: center;
-  height: 100vh;
-  background-color: #1a1a1a;
-  color: white;
-  font-family: sans-serif;
   overflow: hidden;
-}
-.hud-simple {
-  display: flex;
-  gap: 20px;
-  align-items: center;
-  padding: 10px 20px;
-  font-size: 18px;
+  font-family: 'Segoe UI', sans-serif;
 }
 .game-canvas {
-  max-width: 95vw;
-  max-height: 80vh;
-  border: 2px solid #444;
-  border-radius: 8px;
+  max-width: 100vw;
+  max-height: 100vh;
+  width: auto;
+  height: auto;
+  display: block;
 }
-button {
-  padding: 6px 14px;
+.hud {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 10;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 16px 24px;
+  pointer-events: none;
+  color: #fff;
+}
+.hud-left, .hud-right {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  pointer-events: auto;
+}
+.pill {
+  background: rgba(0, 0, 0, 0.55);
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  border-radius: 12px;
+  padding: 8px 14px;
+  font-size: 16px;
+  backdrop-filter: blur(6px);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.timer {
+  font-size: 32px;
+  font-weight: 900;
+  letter-spacing: 1px;
+  background: rgba(0, 0, 0, 0.55);
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  border-radius: 14px;
+  padding: 6px 20px;
+  backdrop-filter: blur(6px);
+  text-shadow: 0 2px 6px rgba(0,0,0,0.8);
+}
+.timer.urgent {
+  color: #ff5252;
+  border-color: #ff5252;
+  animation: pulse 1s infinite;
+}
+@keyframes pulse {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.05); }
+}
+.hud-btn {
+  padding: 8px 16px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  background: rgba(255, 255, 255, 0.1);
+  color: #fff;
+  font-weight: 700;
   cursor: pointer;
-  border-radius: 6px;
-  border: none;
-  background: #4caf50;
-  color: white;
-  font-weight: bold;
+  backdrop-filter: blur(6px);
+  transition: background 0.2s;
+}
+.hud-btn:hover { background: rgba(255, 255, 255, 0.25); }
+.bonus {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 14px;
+}
+.dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  border: 1px solid #fff;
 }
 </style>

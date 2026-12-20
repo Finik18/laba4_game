@@ -1,32 +1,42 @@
 <template>
-  <MainMenu
-    v-if="screen === 'menu'"
-    :music-on="musicOn"
-    :ambient-on="ambientOn"
-    @play="startGame"
-    @tutorial="screen = 'tutorial'"
-    @leaderboard="screen = 'leaderboard'"
-    @toggle-music="setMusic"
-    @toggle-ambient="setAmbient"
-  />
-  <Tutorial v-else-if="screen === 'tutorial'" @back="screen = 'menu'" />
-  <Leaderboard
-    v-else-if="screen === 'leaderboard'"
-    :players="players"
-    @back="screen = 'menu'"
-  />
-  <GameView
-    v-else-if="screen === 'game'"
-    @game-over="onGameOver"
-    @pause="screen = 'menu'"
-  />
-  <Results
-    v-else-if="screen === 'results'"
-    :score="finalScore"
-    :place="finalPlace"
-    @restart="startGame"
-    @menu="screen = 'menu'"
-  />
+  <Transition name="fade" mode="out-in">
+    <MainMenu
+      v-if="screen === 'menu'"
+      key="menu"
+      :music-on="musicOn"
+      :ambient-on="ambientOn"
+      @play="startGame"
+      @tutorial="screen = 'tutorial'"
+      @leaderboard="screen = 'leaderboard'"
+      @toggle-music="setMusic"
+      @toggle-ambient="setAmbient"
+    />
+    <Tutorial
+      v-else-if="screen === 'tutorial'"
+      key="tutorial"
+      @back="screen = 'menu'"
+    />
+    <Leaderboard
+      v-else-if="screen === 'leaderboard'"
+      key="leaderboard"
+      :players="players"
+      @back="screen = 'menu'"
+    />
+    <GameView
+      v-else-if="screen === 'game'"
+      key="game"
+      @game-over="onGameOver"
+      @pause="screen = 'menu'"
+    />
+    <Results
+      v-else-if="screen === 'results'"
+      key="results"
+      :score="finalScore"
+      :place="finalPlace"
+      @restart="startGame"
+      @menu="screen = 'menu'"
+    />
+  </Transition>
 </template>
 
 <script setup lang="ts">
@@ -83,5 +93,18 @@ function onGameOver(score: number) {
 </script>
 
 <style>
-body { margin: 0; background: #1a1a1a; color: white; font-family: sans-serif; }
+body { margin: 0; background: #0a1410; color: white; font-family: 'Segoe UI', sans-serif; }
+
+.fade-enter-active,
+.fade-leave-active {
+  transition: opacity 0.35s ease, transform 0.35s ease;
+}
+.fade-enter-from {
+  opacity: 0;
+  transform: scale(1.02);
+}
+.fade-leave-to {
+  opacity: 0;
+  transform: scale(0.98);
+}
 </style>
