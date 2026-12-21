@@ -51,7 +51,7 @@ const BONUS_PICKUP_RADIUS = 50;
 
 const CHAR_WIDTH = 140;
 const CHAR_HEIGHT = 180;
-const TRASH_SIZE = 58;
+const TRASH_SIZE = 42;
 const BONUS_SIZE = 28;
 
 const BONUS_COLORS: Record<BonusType, string> = {
@@ -99,9 +99,38 @@ playerImgs.right.src = SPRITES.player.right;
 
 const npcLeftImgs = SPRITES.npcLefts.map(src => { const i = new Image(); i.src = src; return i; });
 const npcRightImgs = SPRITES.npcRights.map(src => { const i = new Image(); i.src = src; return i; });
-const trashBasicImg = new Image(); trashBasicImg.src = SPRITES.trash.basic;
-const trashRareImg = new Image(); trashRareImg.src = SPRITES.trash.rare;
-const trashBottleImg = new Image(); trashBottleImg.src = SPRITES.trash.bottle;
+
+function removeLightBackground(img: HTMLImageElement): void {
+  if ((img as any)._bgRemoved) return;
+  (img as any)._bgRemoved = true;
+  const off = document.createElement('canvas');
+  off.width = img.naturalWidth;
+  off.height = img.naturalHeight;
+  const c = off.getContext('2d');
+  if (!c) return;
+  c.drawImage(img, 0, 0);
+  const data = c.getImageData(0, 0, off.width, off.height);
+  const d = data.data;
+  for (let i = 0; i < d.length; i += 4) {
+    const r = d[i], g = d[i + 1], b = d[i + 2];
+    if (r > 235 && g > 235 && b > 235) d[i + 3] = 0;
+  }
+  c.putImageData(data, 0, 0);
+  img.src = off.toDataURL();
+}
+
+const trashBasicImg = new Image();
+const trashRareImg = new Image();
+const trashBottleImg = new Image();
+
+function loadTrashImg(img: HTMLImageElement, src: string): void {
+  img.onload = () => removeLightBackground(img);
+  img.src = src;
+}
+
+loadTrashImg(trashBasicImg, SPRITES.trash.basic);
+loadTrashImg(trashRareImg, SPRITES.trash.rare);
+loadTrashImg(trashBottleImg, SPRITES.trash.bottle);
 
 const handlePause = () => { emit('pause'); };
 
