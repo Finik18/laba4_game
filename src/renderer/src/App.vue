@@ -33,37 +33,17 @@
       @leaderboard="openLeaderboard"
       @toggle-music="setMusic"
       @toggle-ambient="setAmbient"
+      @exit="exitApp"
     />
-    <Tutorial
-      v-else-if="screen === 'tutorial'"
-      key="tutorial"
-      @back="screen = 'menu'"
-    />
-    <Leaderboard
-      v-else-if="screen === 'leaderboard'"
-      key="leaderboard"
-      :players="players"
-      @back="screen = 'menu'"
-    />
-    <GameView
-      v-else-if="screen === 'game'"
-      key="game"
-      @game-over="onGameOver"
-      @pause="screen = 'menu'"
-    />
-    <Results
-      v-else-if="screen === 'results'"
-      key="results"
-      :score="finalScore"
-      :place="finalPlace"
-      @restart="startGame"
-      @menu="screen = 'menu'"
-    />
+    <Tutorial v-else-if="screen === 'tutorial'" key="tutorial" @back="screen = 'menu'" />
+    <Leaderboard v-else-if="screen === 'leaderboard'" key="leaderboard" :players="players" @back="screen = 'menu'" />
+    <GameView v-else-if="screen === 'game'" key="game" @game-over="onGameOver" @pause="screen = 'menu'" />
+    <Results v-else-if="screen === 'results'" key="results" :score="finalScore" :place="finalPlace" @restart="startGame" @menu="screen = 'menu'" />
   </Transition>
 </template>
 
 <script setup lang="ts">
-import { onMounted, ref } from 'vue';
+import { ref, onMounted } from 'vue';
 import MainMenu from './views/MainMenu.vue';
 import Tutorial from './views/Tutorial.vue';
 import Leaderboard from './views/Leaderboard.vue';
@@ -84,6 +64,7 @@ const ambientOn = ref(true);
 const finalScore = ref(0);
 const finalPlace = ref(0);
 const players = ref<LeaderboardEntry[]>([]);
+
 function mapLeaderboard(
   top20: Array<{ rank: number; id: string; username: string; bestScore: number }>,
   currentRank: { rank: number; id: string; username: string; bestScore: number } | null
@@ -105,7 +86,6 @@ function mapLeaderboard(
   }
   return list;
 }
-
 async function loadLeaderboard(): Promise<void> {
   const data = await apiService.getLeaderboard();
   players.value = mapLeaderboard(data.top20, data.currentUserRank);
@@ -147,6 +127,10 @@ function setAmbient(on: boolean): void {
   audio.setAmbientEnabled(on);
 }
 
+function exitApp(): void {
+  window.close();
+}
+
 async function onGameOver(score: number): Promise<void> {
   finalScore.value = score;
   const res = await apiService.submitScore(score);
@@ -160,11 +144,24 @@ onMounted(() => {
   if (currentUser.value) {
     void loadLeaderboard();
   }
+  audio.playAll();
+  const unlock = (): void => {
+    audio.playAll();
+    window.removeEventListener('pointerdown', unlock);
+    window.removeEventListener('keydown', unlock);
+  };
+  window.addEventListener('pointerdown', unlock);
+  window.addEventListener('keydown', unlock);
 });
 </script>
 
 <style>
-body { margin: 0; background: #0a1410; color: white; font-family: 'Segoe UI', sans-serif; }
+body {
+  margin: 0;
+  background: #0a1410;
+  color: white;
+  font-family: 'Segoe UI', sans-serif;
+}
 
 .auth-screen {
   display: flex;
@@ -185,8 +182,17 @@ body { margin: 0; background: #0a1410; color: white; font-family: 'Segoe UI', sa
   text-align: center;
 }
 
-.auth-card h1 { margin: 0; color: #4caf50; letter-spacing: 1px; }
-.auth-subtitle { margin: 0 0 6px 0; color: #a8c5b8; font-size: 14px; }
+.auth-card h1 {
+  margin: 0;
+  color: #4caf50;
+  letter-spacing: 1px;
+}
+
+.auth-subtitle {
+  margin: 0 0 6px 0;
+  color: #a8c5b8;
+  font-size: 14px;
+}
 
 .auth-card input {
   padding: 10px 12px;
@@ -197,7 +203,12 @@ body { margin: 0; background: #0a1410; color: white; font-family: 'Segoe UI', sa
   font-size: 15px;
 }
 
-.auth-actions { display: flex; gap: 10px; margin-top: 4px; }
+.auth-actions {
+  display: flex;
+  gap: 10px;
+  margin-top: 4px;
+}
+
 .auth-actions button {
   flex: 1;
   padding: 10px;
@@ -208,8 +219,16 @@ body { margin: 0; background: #0a1410; color: white; font-family: 'Segoe UI', sa
   font-weight: bold;
   cursor: pointer;
 }
-.auth-actions .btn-secondary { background: #2d473c; }
-.auth-error { color: #ff6b6b; font-size: 13px; margin: 0; }
+
+.auth-actions .btn-secondary {
+  background: #2d473c;
+}
+
+.auth-error {
+  color: #ff6b6b;
+  font-size: 13px;
+  margin: 0;
+}
 
 .fade-enter-active,
 .fade-leave-active {
