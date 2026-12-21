@@ -10,6 +10,7 @@
       @leaderboard="screen = 'leaderboard'"
       @toggle-music="setMusic"
       @toggle-ambient="setAmbient"
+      @exit="exitApp"
     />
     <Tutorial
       v-else-if="screen === 'tutorial'"
@@ -76,6 +77,10 @@ function setAmbient(on: boolean) {
   audio.setAmbientEnabled(on);
 }
 
+function exitApp() {
+  window.close();
+}
+
 function onGameOver(score: number) {
   finalScore.value = score;
   const newEntry: LeaderboardEntry = {
@@ -93,8 +98,12 @@ function onGameOver(score: number) {
 </script>
 
 <style>
-body { margin: 0; background: #0a1410; color: white; font-family: 'Segoe UI', sans-serif; }
-
+body {
+  margin: 0;
+  background: #0a1410;
+  color: white;
+  font-family: 'Segoe UI', sans-serif;
+}
 .fade-enter-active,
 .fade-leave-active {
   transition: opacity 0.35s ease, transform 0.35s ease;

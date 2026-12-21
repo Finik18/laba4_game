@@ -18,7 +18,6 @@ interface DatabaseSchema {
 }
 
 function getDbPath(): string {
-  // В режиме разработки пишем в корень проекта, в собранном .exe — в userData
   return is.dev ? join(process.cwd(), 'db.json') : join(app.getPath('userData'), 'db.json')
 }
 
@@ -77,7 +76,6 @@ function buildLeaderboard(users: DbUser[], currentUserId?: string) {
 }
 
 function registerBackendIpc(): void {
-  // Регистрация
   ipcMain.handle('auth:register', (_event, payload: { username: string; password: string }) => {
     const username = payload.username?.trim()
     const password = payload.password ?? ''
@@ -112,7 +110,6 @@ function registerBackendIpc(): void {
     }
   })
 
-  // Вход
   ipcMain.handle('auth:login', (_event, payload: { username: string; password: string }) => {
     const username = payload.username?.trim()
     const password = payload.password ?? ''
@@ -130,7 +127,6 @@ function registerBackendIpc(): void {
     }
   })
 
-  // Сохранение результата (перезапись ТОЛЬКО если новый результат больше лучшего)
   ipcMain.handle('score:submit', (_event, payload: { userId: string; score: number }) => {
     const db = readDb()
     const user = db.users.find((u) => u.id === payload.userId)
@@ -157,7 +153,6 @@ function registerBackendIpc(): void {
     }
   })
 
-  // Получение Топ-20 + места текущего игрока
   ipcMain.handle('leaderboard:get', (_event, currentUserId?: string) => {
     const db = readDb()
     return {
@@ -169,9 +164,10 @@ function registerBackendIpc(): void {
 
 function createWindow(): void {
   const mainWindow = new BrowserWindow({
-    width: 1280,
-    height: 800,
-    show: false,
+    width: 1920,
+    height: 1080,
+    frame: false,
+    fullscreen: true,
     autoHideMenuBar: true,
     ...(process.platform === 'linux' ? { icon } : {}),
     webPreferences: {
