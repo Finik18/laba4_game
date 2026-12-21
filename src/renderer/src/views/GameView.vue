@@ -49,6 +49,11 @@ const SLOW_DOWN_MULTIPLIER = 0.5;
 const PRICE_BONUS_MULTIPLIER = 2;
 const BONUS_PICKUP_RADIUS = 50;
 
+const CHAR_WIDTH = 140;
+const CHAR_HEIGHT = 180;
+const TRASH_SIZE = 58;
+const BONUS_SIZE = 28;
+
 const BONUS_COLORS: Record<BonusType, string> = {
   speed: '#2ecc71',
   slow: '#1d4ed8',
@@ -62,18 +67,38 @@ const npcManager = new NPCManager(MAP_WIDTH, MAP_HEIGHT);
 const spawner = new ItemSpawner(40);
 const player = new Player(MAP_WIDTH, MAP_HEIGHT);
 
-const testObstacles: Obstacle[] = [
-  { id: 'obs_1', type: 'flowerbed', x: 400, y: 300, width: 200, height: 120 },
-  { id: 'obs_2', type: 'bench', x: 1000, y: 550, width: 220, height: 100 }
-];
+const testObstacles: Obstacle[] = [];
 
 let animationFrameId = 0;
 let lastTimestamp = 0;
 let tickInterval: number | null = null;
 
+let playerDir: 'down' | 'up' | 'left' | 'right' = 'down';
+let playerMoving = false;
+
 const mapImg = new Image(); mapImg.src = SPRITES.map;
-const playerImg = new Image(); playerImg.src = SPRITES.player;
-const npcImgs = SPRITES.npcs.map(src => { const i = new Image(); i.src = src; return i; });
+
+const playerImgs = {
+  standDown: new Image(),
+  standUp: new Image(),
+  standLeft: new Image(),
+  standRight: new Image(),
+  up: new Image(),
+  down: new Image(),
+  left: new Image(),
+  right: new Image(),
+};
+playerImgs.standDown.src = SPRITES.player.standDown;
+playerImgs.standUp.src = SPRITES.player.standUp;
+playerImgs.standLeft.src = SPRITES.player.standLeft;
+playerImgs.standRight.src = SPRITES.player.standRight;
+playerImgs.up.src = SPRITES.player.up;
+playerImgs.down.src = SPRITES.player.down;
+playerImgs.left.src = SPRITES.player.left;
+playerImgs.right.src = SPRITES.player.right;
+
+const npcLeftImgs = SPRITES.npcLefts.map(src => { const i = new Image(); i.src = src; return i; });
+const npcRightImgs = SPRITES.npcRights.map(src => { const i = new Image(); i.src = src; return i; });
 const trashBasicImg = new Image(); trashBasicImg.src = SPRITES.trash.basic;
 const trashRareImg = new Image(); trashRareImg.src = SPRITES.trash.rare;
 const trashBottleImg = new Image(); trashBottleImg.src = SPRITES.trash.bottle;
@@ -84,9 +109,16 @@ const onKeyDown = (event: KeyboardEvent): void => {
   if (!player.isMoveKey(event.code)) return;
   event.preventDefault();
   player.handleKeyDown(event.code);
+  updatePlayerDir(event.code);
 };
 const onKeyUp = (event: KeyboardEvent): void => { player.handleKeyUp(event.code); };
-const onWindowBlur = (): void => { player.clearInput(); };
+const updatePlayerDir = (code: string): void => {
+  if (code === 'KeyA' || code === 'ArrowLeft') playerDir = 'left';
+  else if (code === 'KeyD' || code === 'ArrowRight') playerDir = 'right';
+  else if (code === 'KeyW' || code === 'ArrowUp') playerDir = 'up';
+  else if (code === 'KeyS' || code === 'ArrowDown') playerDir = 'down';
+};
+const onWindowBlur = (): void => { player.clearInput(); playerMoving = false; };
 
 const startSimulation = (): void => {
   npcManager.initNPCs(8);
@@ -109,6 +141,8 @@ const resetSimulation = (): void => {
   player.reset();
   score.value = 0;
   gameOverSent = false;
+  playerDir = 'down';
+  playerMoving = false;
   spawner.clearBonuses();
   const currentItems = [...spawner.getItems()];
   currentItems.forEach((item) => spawner.removeItem(item.id));
@@ -152,7 +186,8 @@ const gameLoop = (timestamp: number): void => {
       const prevX = player.x;
       const prevY = player.y;
       player.update(deltaTime, testObstacles, getSpeedMultiplier());
-      if (player.x !== prevX || player.y !== prevY) audio.playStep();
+      playerMoving = player.x !== prevX || player.y !== prevY;
+      if (playerMoving) audio.playStep();
       collectItems();
       npcManager.update(deltaTime, (pos) => { spawner.spawnFromNPC(pos, testObstacles); });
     } else if (!gameOverSent) {
@@ -175,28 +210,47 @@ const gameLoop = (timestamp: number): void => {
   animationFrameId = requestAnimationFrame(gameLoop);
 };
 
+const getPlayerImg = (): HTMLImageElement => {
+  if (playerMoving) {
+    if (playerDir === 'left') return playerImgs.left;
+    if (playerDir === 'right') return playerImgs.right;
+    if (playerDir === 'up') return playerImgs.up;
+    return playerImgs.down;
+  }
+  if (playerDir === 'left') return playerImgs.standLeft;
+  if (playerDir === 'right') return playerImgs.standRight;
+  if (playerDir === 'up') return playerImgs.standUp;
+  return playerImgs.standDown;
+};
+
 const render = (): void => {
   const canvas = canvasRef.value;
   if (!canvas) return;
   const ctx = canvas.getContext('2d');
   if (!ctx) return;
 
-  if (mapImg.complete) ctx.drawImage(mapImg, 0, 0, MAP_WIDTH, MAP_HEIGHT);
+  if (mapImg.complete && mapImg.naturalWidth > 0) ctx.drawImage(mapImg, 0, 0, MAP_WIDTH, MAP_HEIGHT);
   else { ctx.fillStyle = '#2e5a27'; ctx.fillRect(0, 0, MAP_WIDTH, MAP_HEIGHT); }
-
-  ctx.fillStyle = 'rgba(0,0,0,0.2)';
-  for (const obs of testObstacles) ctx.fillRect(obs.x, obs.y, obs.width, obs.height);
 
   for (const item of spawner.getItems()) {
     let img = trashBasicImg;
     if (item.category === 'trash_rare') img = trashRareImg;
     else if (item.subType === 'bottle') img = trashBottleImg;
-    if (item.category !== 'bonus' && img.complete) {
-      ctx.drawImage(img, item.x - 20, item.y - 20, 40, 40);
-    } else {
+
+    if (item.category !== 'bonus' && img.complete && img.naturalWidth > 0) {
+      ctx.drawImage(img, item.x - TRASH_SIZE / 2, item.y - TRASH_SIZE / 2, TRASH_SIZE, TRASH_SIZE);
+    } else if (item.category === 'bonus') {
       ctx.fillStyle = item.bonusType ? BONUS_COLORS[item.bonusType] : '#ffffff';
       ctx.beginPath();
-      ctx.arc(item.x, item.y, item.radius, 0, Math.PI * 2);
+      ctx.arc(item.x, item.y, BONUS_SIZE / 2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#fff';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+    } else {
+      ctx.fillStyle = '#c77dff';
+      ctx.beginPath();
+      ctx.arc(item.x, item.y, item.radius * 0.5, 0, Math.PI * 2);
       ctx.fill();
     }
   }
@@ -204,8 +258,17 @@ const render = (): void => {
   const npcs = npcManager.getNPCs();
   for (let i = 0; i < npcs.length; i++) {
     const npc = npcs[i];
-    const img = npcImgs[i % npcImgs.length];
-    if (img.complete) ctx.drawImage(img, npc.x - 30, npc.y - 30, 60, 60);
+    const variantIndex = i % npcLeftImgs.length;
+    const isLeft = npc.direction === -1;
+    const img = isLeft ? npcLeftImgs[variantIndex] : npcRightImgs[variantIndex];
+    if (img.complete && img.naturalWidth > 0) {
+      ctx.drawImage(img, npc.x - CHAR_WIDTH / 2, npc.y - CHAR_HEIGHT / 2, CHAR_WIDTH, CHAR_HEIGHT);
+    } else {
+      ctx.fillStyle = '#ff6b35';
+      ctx.beginPath();
+      ctx.arc(npc.x, npc.y, 20, 0, Math.PI * 2);
+      ctx.fill();
+    }
   }
 
   if (spawner.hasBonus('radius')) {
@@ -216,7 +279,18 @@ const render = (): void => {
     ctx.stroke();
   }
 
-  if (playerImg.complete) ctx.drawImage(playerImg, player.x - 30, player.y - 30, 60, 60);
+  const pImg = getPlayerImg();
+  if (pImg.complete && pImg.naturalWidth > 0) {
+    ctx.drawImage(pImg, player.x - CHAR_WIDTH / 2, player.y - CHAR_HEIGHT / 2, CHAR_WIDTH, CHAR_HEIGHT);
+  } else {
+    ctx.fillStyle = '#4dabf7';
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.arc(player.x, player.y, player.radius, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+  }
 };
 
 onMounted(() => {

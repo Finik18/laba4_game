@@ -12,36 +12,15 @@
       @toggle-ambient="setAmbient"
       @exit="exitApp"
     />
-    <Tutorial
-      v-else-if="screen === 'tutorial'"
-      key="tutorial"
-      @back="screen = 'menu'"
-    />
-    <Leaderboard
-      v-else-if="screen === 'leaderboard'"
-      key="leaderboard"
-      :players="players"
-      @back="screen = 'menu'"
-    />
-    <GameView
-      v-else-if="screen === 'game'"
-      key="game"
-      @game-over="onGameOver"
-      @pause="screen = 'menu'"
-    />
-    <Results
-      v-else-if="screen === 'results'"
-      key="results"
-      :score="finalScore"
-      :place="finalPlace"
-      @restart="startGame"
-      @menu="screen = 'menu'"
-    />
+    <Tutorial v-else-if="screen === 'tutorial'" key="tutorial" @back="screen = 'menu'" />
+    <Leaderboard v-else-if="screen === 'leaderboard'" key="leaderboard" :players="players" @back="screen = 'menu'" />
+    <GameView v-else-if="screen === 'game'" key="game" @game-over="onGameOver" @pause="screen = 'menu'" />
+    <Results v-else-if="screen === 'results'" key="results" :score="finalScore" :place="finalPlace" @restart="startGame" @menu="screen = 'menu'" />
   </Transition>
 </template>
 
 <script setup lang="ts">
-import { ref } from 'vue';
+import { ref, onMounted } from 'vue';
 import MainMenu from './views/MainMenu.vue';
 import Tutorial from './views/Tutorial.vue';
 import Leaderboard from './views/Leaderboard.vue';
@@ -95,6 +74,17 @@ function onGameOver(score: number) {
   finalPlace.value = players.value.find((p) => p.isCurrentUser)?.rank ?? 0;
   screen.value = 'results';
 }
+
+onMounted(() => {
+  audio.playAll();
+  const unlock = () => {
+    audio.playAll();
+    window.removeEventListener('pointerdown', unlock);
+    window.removeEventListener('keydown', unlock);
+  };
+  window.addEventListener('pointerdown', unlock);
+  window.addEventListener('keydown', unlock);
+});
 </script>
 
 <style>
