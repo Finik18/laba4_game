@@ -2,8 +2,8 @@ import { ActiveBonus, BonusType, GameItem, Obstacle, Position } from '../types/g
 
 const BONUS_TYPES: BonusType[] = ['speed', 'slow', 'price', 'radius', 'reset'];
 
-const BONUS_CHANCE = 0.1;
-const RARE_CHANCE = 0.2 / 3;
+const BONUS_CHANCE = 0.08;
+const RARE_CHANCE = 0.22;
 
 export class ItemSpawner {
   private items: GameItem[] = [];

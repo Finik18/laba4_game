@@ -6,6 +6,11 @@ const KEY_UP = ['KeyW', 'ArrowUp'];
 const KEY_DOWN = ['KeyS', 'ArrowDown'];
 const ALL_KEYS = [...KEY_LEFT, ...KEY_RIGHT, ...KEY_UP, ...KEY_DOWN];
 
+const PLAY_LEFT = 260;
+const PLAY_RIGHT = 1340;
+const PLAY_TOP = 220;
+const PLAY_BOTTOM = 700;
+
 export class Player {
   public x: number;
   public y: number;
@@ -58,12 +63,12 @@ export class Player {
 
     const step = this.baseSpeed * speedMultiplier * dt;
 
-    const newX = this.clamp(this.x + dirX * step, this.radius, this.mapWidth - this.radius);
+    const newX = this.clamp(this.x + dirX * step, PLAY_LEFT, PLAY_RIGHT);
     if (!this.collidesWithAny(newX, this.y, obstacles)) {
       this.x = newX;
     }
 
-    const newY = this.clamp(this.y + dirY * step, this.radius, this.mapHeight - this.radius);
+    const newY = this.clamp(this.y + dirY * step, PLAY_TOP, PLAY_BOTTOM);
     if (!this.collidesWithAny(this.x, newY, obstacles)) {
       this.y = newY;
     }
