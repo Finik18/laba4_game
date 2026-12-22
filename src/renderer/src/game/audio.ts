@@ -9,6 +9,9 @@ class AudioManager {
   private lastStepTime = 0;
   private lastTickTime = 0;
 
+  public musicEnabled = true;
+  public ambientEnabled = true;
+
   constructor() {
     this.bgm.loop = true;
     this.bgm.volume = 0.4;
@@ -17,8 +20,8 @@ class AudioManager {
   }
 
   playAll() {
-    this.bgm.play().catch(() => {});
-    this.ambient.play().catch(() => {});
+    if (this.musicEnabled) this.bgm.play().catch(() => {});
+    if (this.ambientEnabled) this.ambient.play().catch(() => {});
   }
 
   stopAll() {
@@ -29,13 +32,21 @@ class AudioManager {
   }
 
   setMusicEnabled(on: boolean) {
-    if (on) this.bgm.play().catch(() => {});
-    else this.bgm.pause();
+    this.musicEnabled = on;
+    if (on) {
+      this.bgm.play().catch(() => {});
+    } else {
+      this.bgm.pause();
+    }
   }
 
   setAmbientEnabled(on: boolean) {
-    if (on) this.ambient.play().catch(() => {});
-    else this.ambient.pause();
+    this.ambientEnabled = on;
+    if (on) {
+      this.ambient.play().catch(() => {});
+    } else {
+      this.ambient.pause();
+    }
   }
 
   playStep() {

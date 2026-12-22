@@ -1,44 +1,42 @@
 <template>
   <Transition name="fade" mode="out-in">
-    <div v-if="!currentUser" key="auth" class="auth-screen">
-      <div class="auth-card">
-        <h1>TRASH RUSH</h1>
-        <p class="auth-subtitle">Войдите или зарегистрируйтесь, чтобы попасть в меню</p>
-        <input
-          v-model="authUsername"
-          placeholder="Никнейм (от 3 символов)"
-          @keyup.enter="handleAuth('login')"
-        />
-        <input
-          v-model="authPassword"
-          type="password"
-          placeholder="Пароль (от 4 символов)"
-          @keyup.enter="handleAuth('login')"
-        />
-        <p v-if="authError" class="auth-error">{{ authError }}</p>
-        <div class="auth-actions">
-          <button @click="handleAuth('login')">Войти</button>
-          <button class="btn-secondary" @click="handleAuth('register')">Регистрация</button>
-        </div>
-      </div>
-    </div>
-
     <MainMenu
-      v-else-if="screen === 'menu'"
+      v-if="screen === 'menu'"
       key="menu"
       :music-on="musicOn"
       :ambient-on="ambientOn"
       @play="startGame"
       @tutorial="screen = 'tutorial'"
-      @leaderboard="openLeaderboard"
+      @leaderboard="screen = 'leaderboard'"
       @toggle-music="setMusic"
       @toggle-ambient="setAmbient"
       @exit="exitApp"
     />
-    <Tutorial v-else-if="screen === 'tutorial'" key="tutorial" @back="screen = 'menu'" />
-    <Leaderboard v-else-if="screen === 'leaderboard'" key="leaderboard" :players="players" @back="screen = 'menu'" />
-    <GameView v-else-if="screen === 'game'" key="game" @game-over="onGameOver" @pause="screen = 'menu'" />
-    <Results v-else-if="screen === 'results'" key="results" :score="finalScore" :place="finalPlace" @restart="startGame" @menu="screen = 'menu'" />
+    <Tutorial
+      v-else-if="screen === 'tutorial'"
+      key="tutorial"
+      @back="screen = 'menu'"
+    />
+    <Leaderboard
+      v-else-if="screen === 'leaderboard'"
+      key="leaderboard"
+      :players="players"
+      @back="screen = 'menu'"
+    />
+    <GameView
+      v-else-if="screen === 'game'"
+      key="game"
+      @game-over="onGameOver"
+      @pause="screen = 'menu'"
+    />
+    <Results
+      v-else-if="screen === 'results'"
+      key="results"
+      :score="finalScore"
+      :place="finalPlace"
+      @restart="startGame"
+      @menu="screen = 'menu'"
+    />
   </Transition>
 </template>
 
@@ -50,103 +48,62 @@ import Leaderboard from './views/Leaderboard.vue';
 import Results from './views/Results.vue';
 import GameView from './views/GameView.vue';
 import { audio } from './game/audio';
-import { apiService, UserProfile } from './services/api';
 import type { LeaderboardEntry } from './types/game';
-
-const currentUser = ref<UserProfile | null>(apiService.getCurrentUser());
-const authUsername = ref('');
-const authPassword = ref('');
-const authError = ref('');
 
 const screen = ref<'menu' | 'tutorial' | 'leaderboard' | 'game' | 'results'>('menu');
 const musicOn = ref(true);
 const ambientOn = ref(true);
 const finalScore = ref(0);
 const finalPlace = ref(0);
-const players = ref<LeaderboardEntry[]>([]);
 
-function mapLeaderboard(
-  top20: Array<{ rank: number; id: string; username: string; bestScore: number }>,
-  currentRank: { rank: number; id: string; username: string; bestScore: number } | null
-): LeaderboardEntry[] {
-  const list: LeaderboardEntry[] = top20.map((item) => ({
-    rank: item.rank,
-    username: item.username,
-    score: item.bestScore,
-    isCurrentUser: item.id === currentUser.value?.id
-  }));
+const players = ref<LeaderboardEntry[]>([
+  { rank: 1, username: 'EcoHero', score: 250 },
+  { rank: 2, username: 'CleanMaster', score: 180 },
+  { rank: 3, username: 'ParkKeeper', score: 120 },
+]);
 
-  if (currentRank && !list.some((p) => p.isCurrentUser)) {
-    list.push({
-      rank: currentRank.rank,
-      username: currentRank.username,
-      score: currentRank.bestScore,
-      isCurrentUser: true
-    });
-  }
-  return list;
-}
-async function loadLeaderboard(): Promise<void> {
-  const data = await apiService.getLeaderboard();
-  players.value = mapLeaderboard(data.top20, data.currentUserRank);
-}
-
-async function handleAuth(mode: 'login' | 'register'): Promise<void> {
-  authError.value = '';
-  try {
-    currentUser.value =
-      mode === 'login'
-        ? await apiService.login(authUsername.value, authPassword.value)
-        : await apiService.register(authUsername.value, authPassword.value);
-    authUsername.value = '';
-    authPassword.value = '';
-    await loadLeaderboard();
-    screen.value = 'menu';
-  } catch (err) {
-    authError.value = err instanceof Error ? err.message : 'Ошибка авторизации';
-  }
-}
-
-async function openLeaderboard(): Promise<void> {
-  await loadLeaderboard();
-  screen.value = 'leaderboard';
-}
-
-function startGame(): void {
-  audio.playAll();
+function startGame() {
+  if (musicOn.value) audio.setMusicEnabled(true);
+  if (ambientOn.value) audio.setAmbientEnabled(true);
   screen.value = 'game';
 }
 
-function setMusic(on: boolean): void {
+function setMusic(on: boolean) {
   musicOn.value = on;
   audio.setMusicEnabled(on);
 }
 
-function setAmbient(on: boolean): void {
+function setAmbient(on: boolean) {
   ambientOn.value = on;
   audio.setAmbientEnabled(on);
 }
 
-function exitApp(): void {
+function exitApp() {
   window.close();
 }
 
-async function onGameOver(score: number): Promise<void> {
+function onGameOver(score: number) {
   finalScore.value = score;
-  const res = await apiService.submitScore(score);
-  currentUser.value = apiService.getCurrentUser();
-  players.value = mapLeaderboard(res.top20, res.currentUserRank);
-  finalPlace.value = res.currentUserRank?.rank ?? 0;
+  const newEntry: LeaderboardEntry = {
+    rank: players.value.length + 1,
+    username: 'Вы',
+    score,
+    isCurrentUser: true,
+  };
+  players.value = [...players.value, newEntry]
+    .sort((a, b) => b.score - a.score)
+    .map((p, i) => ({ ...p, rank: i + 1 }));
+  finalPlace.value = players.value.find((p) => p.isCurrentUser)?.rank ?? 0;
   screen.value = 'results';
 }
 
 onMounted(() => {
-  if (currentUser.value) {
-    void loadLeaderboard();
-  }
-  audio.playAll();
-  const unlock = (): void => {
-    audio.playAll();
+  if (musicOn.value) audio.setMusicEnabled(true);
+  if (ambientOn.value) audio.setAmbientEnabled(true);
+
+  const unlock = () => {
+    if (musicOn.value) audio.setMusicEnabled(true);
+    if (ambientOn.value) audio.setAmbientEnabled(true);
     window.removeEventListener('pointerdown', unlock);
     window.removeEventListener('keydown', unlock);
   };
@@ -162,74 +119,6 @@ body {
   color: white;
   font-family: 'Segoe UI', sans-serif;
 }
-
-.auth-screen {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  height: 100vh;
-}
-
-.auth-card {
-  background: #13241d;
-  border: 1px solid #2a4d3e;
-  border-radius: 14px;
-  padding: 28px 32px;
-  width: 340px;
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  text-align: center;
-}
-
-.auth-card h1 {
-  margin: 0;
-  color: #4caf50;
-  letter-spacing: 1px;
-}
-
-.auth-subtitle {
-  margin: 0 0 6px 0;
-  color: #a8c5b8;
-  font-size: 14px;
-}
-
-.auth-card input {
-  padding: 10px 12px;
-  border-radius: 6px;
-  border: 1px solid #2a4d3e;
-  background: #0a1410;
-  color: white;
-  font-size: 15px;
-}
-
-.auth-actions {
-  display: flex;
-  gap: 10px;
-  margin-top: 4px;
-}
-
-.auth-actions button {
-  flex: 1;
-  padding: 10px;
-  border: none;
-  border-radius: 6px;
-  background: #4caf50;
-  color: white;
-  font-weight: bold;
-  cursor: pointer;
-}
-
-.auth-actions .btn-secondary {
-  background: #2d473c;
-}
-
-.auth-error {
-  color: #ff6b6b;
-  font-size: 13px;
-  margin: 0;
-}
-
 .fade-enter-active,
 .fade-leave-active {
   transition: opacity 0.35s ease, transform 0.35s ease;
