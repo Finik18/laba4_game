@@ -63,7 +63,7 @@ const BONUS_COLORS: Record<BonusType, string> = {
   reset: '#e63946'
 };
 
-const timer = new GameTimer(600);
+const timer = new GameTimer(300);
 const npcManager = new NPCManager(MAP_WIDTH);
 const spawner = new ItemSpawner(40);
 const player = new Player(MAP_WIDTH, MAP_HEIGHT);
@@ -71,7 +71,6 @@ const player = new Player(MAP_WIDTH, MAP_HEIGHT);
 
 let animationFrameId = 0;
 let lastTimestamp = 0;
-let tickInterval: number | null = null;
 
 let playerDir: 'down' | 'up' | 'left' | 'right' = 'down';
 let playerMoving = false;
@@ -159,13 +158,6 @@ const startSimulation = (): void => {
   timer.start();
   lastTimestamp = performance.now();
   animationFrameId = requestAnimationFrame(gameLoop);
-
-  if (tickInterval !== null) clearInterval(tickInterval);
-  tickInterval = window.setInterval(() => {
-    timer.update(0.25);
-    formattedTime.value = timer.getFormattedTime();
-    isUrgent.value = timer.isUrgentPhase();
-  }, 250);
 };
 
 const resetSimulation = (): void => {
@@ -364,7 +356,6 @@ onUnmounted(() => {
   window.removeEventListener('keyup', onKeyUp);
   window.removeEventListener('blur', onWindowBlur);
   cancelAnimationFrame(animationFrameId);
-  if (tickInterval !== null) clearInterval(tickInterval);
 });
 </script>
 

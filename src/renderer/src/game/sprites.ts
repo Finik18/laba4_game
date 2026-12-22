@@ -4,7 +4,7 @@ export const SPRITES = {
     standDown: '/assets/sprites/player_standdown.png',
     standUp: '/assets/sprites/player_standup.png',
     standLeft: '/assets/sprites/player_standleft.png',
-    standRight: '/assets/sprites/player_right.png',
+    standRight: '/assets/sprites/player_standright.png',
     up: '/assets/sprites/player_up.png',
     down: '/assets/sprites/player_standdown.png',
     left: '/assets/sprites/player_left.png',
