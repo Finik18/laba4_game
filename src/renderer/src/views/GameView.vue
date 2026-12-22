@@ -26,7 +26,7 @@ import { onMounted, onUnmounted, ref } from 'vue';
 import { GameTimer } from '../game/timer';
 import { NPCManager } from '../game/npc';
 import { ItemSpawner } from '../game/spawner';
-import { Player } from '../game/player';
+import { Player, resolveFacing } from '../game/player';
 import { circlesOverlap } from '../game/collision';
 import { ActiveBonus, BonusType, NPC } from '../types/game';
 import { SPRITES } from '../game/sprites';
@@ -63,7 +63,7 @@ const BONUS_COLORS: Record<BonusType, string> = {
   reset: '#e63946'
 };
 
-const timer = new GameTimer(300);
+const timer = new GameTimer(600);
 const npcManager = new NPCManager(MAP_WIDTH);
 const spawner = new ItemSpawner(40);
 const player = new Player(MAP_WIDTH, MAP_HEIGHT);
@@ -142,15 +142,8 @@ const onKeyDown = (event: KeyboardEvent): void => {
   if (!player.isMoveKey(event.code)) return;
   event.preventDefault();
   player.handleKeyDown(event.code);
-  updatePlayerDir(event.code);
 };
 const onKeyUp = (event: KeyboardEvent): void => { player.handleKeyUp(event.code); };
-const updatePlayerDir = (code: string): void => {
-  if (code === 'KeyA' || code === 'ArrowLeft') playerDir = 'left';
-  else if (code === 'KeyD' || code === 'ArrowRight') playerDir = 'right';
-  else if (code === 'KeyW' || code === 'ArrowUp') playerDir = 'up';
-  else if (code === 'KeyS' || code === 'ArrowDown') playerDir = 'down';
-};
 const onWindowBlur = (): void => { player.clearInput(); playerMoving = false; };
 
 const startSimulation = (): void => {
@@ -212,14 +205,22 @@ const gameLoop = (timestamp: number): void => {
       const prevX = player.x;
       const prevY = player.y;
       player.update(deltaTime, GROUND_BLOCKS, getSpeedMultiplier());
-      playerMoving = player.x !== prevX || player.y !== prevY;
-      if (playerMoving) audio.playStep();
+      const moveX = player.x - prevX;
+      const moveY = player.y - prevY;
+      playerMoving = Math.abs(moveX) > 0.001 || Math.abs(moveY) > 0.001;
+      if (playerMoving) {
+        playerDir = resolveFacing(moveX, moveY, playerDir);
+        audio.playStep();
+      }
       collectItems();
       npcManager.update(deltaTime, (pos) => { spawner.spawnFromNPC(pos, ITEM_BLOCKERS); });
-    } else if (!gameOverSent) {
-      gameOverSent = true;
-      audio.playGong();
-      emit('game-over', score.value);
+    } else {
+      playerMoving = false;
+      if (!gameOverSent) {
+        gameOverSent = true;
+        audio.playGong();
+        emit('game-over', score.value);
+      }
     }
 
     if (timer.isUrgentPhase()) audio.playTick();
@@ -237,16 +238,11 @@ const gameLoop = (timestamp: number): void => {
 };
 
 const getPlayerImg = (): HTMLImageElement => {
-  if (playerMoving) {
-    if (playerDir === 'left') return playerImgs.left;
-    if (playerDir === 'right') return playerImgs.right;
-    if (playerDir === 'up') return playerImgs.up;
-    return playerImgs.down;
-  }
-  if (playerDir === 'left') return playerImgs.standLeft;
-  if (playerDir === 'right') return playerImgs.standRight;
-  if (playerDir === 'up') return playerImgs.standUp;
-  return playerImgs.standDown;
+  if (!playerMoving) return playerImgs.standDown;
+  if (playerDir === 'left') return playerImgs.left;
+  if (playerDir === 'right') return playerImgs.right;
+  if (playerDir === 'up') return playerImgs.up;
+  return playerImgs.down;
 };
 
 const drawOccluder = (ctx: CanvasRenderingContext2D, index: number): void => {

@@ -19,6 +19,20 @@ const PLAY_TOP = 40;
 const PLAY_BOTTOM = 810;
 const FEET_RADIUS = 12;
 
+export type Facing = 'up' | 'down' | 'left' | 'right';
+
+export const resolveFacing = (dx: number, dy: number, current: Facing): Facing => {
+  const absX = Math.abs(dx);
+  const absY = Math.abs(dy);
+  const horizontal: Facing = dx > 0 ? 'right' : 'left';
+  const vertical: Facing = dy > 0 ? 'down' : 'up';
+
+  if (absX > absY + 0.001) return horizontal;
+  if (absY > absX + 0.001) return vertical;
+  if (current === horizontal || current === vertical) return current;
+  return horizontal;
+};
+
 export class Player {
   public x: number;
   public y: number;
