@@ -5,7 +5,7 @@ export interface Position {
 
 export interface Obstacle {
   id: string;
-  type: 'flowerbed' | 'bench' | 'puddle';
+  type: 'flowerbed' | 'bench' | 'puddle' | 'solid';
   x: number;
   y: number;
   width: number;
@@ -38,6 +38,10 @@ export interface NPC {
   y: number;
   speed: number;
   direction: 1 | -1;
+  variant: number;
+  lane: number;
+  path: Position[];
+  pathIndex: number;
   dropCooldown: number;
 }
 

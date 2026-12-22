@@ -26,10 +26,11 @@ import { onMounted, onUnmounted, ref } from 'vue';
 import { GameTimer } from '../game/timer';
 import { NPCManager } from '../game/npc';
 import { ItemSpawner } from '../game/spawner';
-import { Player } from '../game/player';
+import { Player, resolveFacing } from '../game/player';
 import { circlesOverlap } from '../game/collision';
-import { ActiveBonus, BonusType, Obstacle } from '../types/game';
+import { ActiveBonus, BonusType, NPC } from '../types/game';
 import { SPRITES } from '../game/sprites';
+import { FEET_OFFSET, GROUND_BLOCKS, ITEM_BLOCKERS, OCCLUDERS } from '../game/mapObjects';
 import { audio } from '../game/audio';
 
 const emit = defineEmits(['game-over', 'pause']);
@@ -63,20 +64,23 @@ const BONUS_COLORS: Record<BonusType, string> = {
 };
 
 const timer = new GameTimer(600);
-const npcManager = new NPCManager(MAP_WIDTH, MAP_HEIGHT);
+const npcManager = new NPCManager(MAP_WIDTH);
 const spawner = new ItemSpawner(40);
 const player = new Player(MAP_WIDTH, MAP_HEIGHT);
 
-const testObstacles: Obstacle[] = [];
 
 let animationFrameId = 0;
 let lastTimestamp = 0;
-let tickInterval: number | null = null;
 
 let playerDir: 'down' | 'up' | 'left' | 'right' = 'down';
 let playerMoving = false;
 
 const mapImg = new Image(); mapImg.src = SPRITES.map;
+const occluderImgs = OCCLUDERS.map((item) => {
+  const img = new Image();
+  img.src = item.src;
+  return img;
+});
 
 const playerImgs = {
   standDown: new Image(),
@@ -138,15 +142,8 @@ const onKeyDown = (event: KeyboardEvent): void => {
   if (!player.isMoveKey(event.code)) return;
   event.preventDefault();
   player.handleKeyDown(event.code);
-  updatePlayerDir(event.code);
 };
 const onKeyUp = (event: KeyboardEvent): void => { player.handleKeyUp(event.code); };
-const updatePlayerDir = (code: string): void => {
-  if (code === 'KeyA' || code === 'ArrowLeft') playerDir = 'left';
-  else if (code === 'KeyD' || code === 'ArrowRight') playerDir = 'right';
-  else if (code === 'KeyW' || code === 'ArrowUp') playerDir = 'up';
-  else if (code === 'KeyS' || code === 'ArrowDown') playerDir = 'down';
-};
 const onWindowBlur = (): void => { player.clearInput(); playerMoving = false; };
 
 const startSimulation = (): void => {
@@ -154,13 +151,6 @@ const startSimulation = (): void => {
   timer.start();
   lastTimestamp = performance.now();
   animationFrameId = requestAnimationFrame(gameLoop);
-
-  if (tickInterval !== null) clearInterval(tickInterval);
-  tickInterval = window.setInterval(() => {
-    timer.update(0.25);
-    formattedTime.value = timer.getFormattedTime();
-    isUrgent.value = timer.isUrgentPhase();
-  }, 250);
 };
 
 const resetSimulation = (): void => {
@@ -190,7 +180,7 @@ const getSpeedMultiplier = (): number => {
 const collectItems = (): void => {
   const pickupRadius = getPickupRadius();
   for (const item of [...spawner.getItems()]) {
-    if (!circlesOverlap(player.x, player.y, pickupRadius, item.x, item.y, item.radius)) continue;
+    if (!circlesOverlap(player.x, player.y + FEET_OFFSET, pickupRadius, item.x, item.y, item.radius)) continue;
     spawner.removeItem(item.id);
     audio.playPickup();
     if (item.category !== 'bonus') {
@@ -214,15 +204,23 @@ const gameLoop = (timestamp: number): void => {
     if (!timer.isFinished()) {
       const prevX = player.x;
       const prevY = player.y;
-      player.update(deltaTime, testObstacles, getSpeedMultiplier());
-      playerMoving = player.x !== prevX || player.y !== prevY;
-      if (playerMoving) audio.playStep();
+      player.update(deltaTime, GROUND_BLOCKS, getSpeedMultiplier());
+      const moveX = player.x - prevX;
+      const moveY = player.y - prevY;
+      playerMoving = Math.abs(moveX) > 0.001 || Math.abs(moveY) > 0.001;
+      if (playerMoving) {
+        playerDir = resolveFacing(moveX, moveY, playerDir);
+        audio.playStep();
+      }
       collectItems();
-      npcManager.update(deltaTime, (pos) => { spawner.spawnFromNPC(pos, testObstacles); });
-    } else if (!gameOverSent) {
-      gameOverSent = true;
-      audio.playGong();
-      emit('game-over', score.value);
+      npcManager.update(deltaTime, (pos) => { spawner.spawnFromNPC(pos, ITEM_BLOCKERS); });
+    } else {
+      playerMoving = false;
+      if (!gameOverSent) {
+        gameOverSent = true;
+        audio.playGong();
+        emit('game-over', score.value);
+      }
     }
 
     if (timer.isUrgentPhase()) audio.playTick();
@@ -240,16 +238,56 @@ const gameLoop = (timestamp: number): void => {
 };
 
 const getPlayerImg = (): HTMLImageElement => {
-  if (playerMoving) {
-    if (playerDir === 'left') return playerImgs.left;
-    if (playerDir === 'right') return playerImgs.right;
-    if (playerDir === 'up') return playerImgs.up;
-    return playerImgs.down;
+  if (!playerMoving) return playerImgs.standDown;
+  if (playerDir === 'left') return playerImgs.left;
+  if (playerDir === 'right') return playerImgs.right;
+  if (playerDir === 'up') return playerImgs.up;
+  return playerImgs.down;
+};
+
+const drawOccluder = (ctx: CanvasRenderingContext2D, index: number): void => {
+  const img = occluderImgs[index];
+  const item = OCCLUDERS[index];
+  if (img.complete && img.naturalWidth > 0) {
+    ctx.drawImage(img, item.x, item.y, item.width, item.height);
   }
-  if (playerDir === 'left') return playerImgs.standLeft;
-  if (playerDir === 'right') return playerImgs.standRight;
-  if (playerDir === 'up') return playerImgs.standUp;
-  return playerImgs.standDown;
+};
+
+const drawNpc = (ctx: CanvasRenderingContext2D, npc: NPC): void => {
+  const variantIndex = npc.variant % npcLeftImgs.length;
+  const isLeft = npc.direction === -1;
+  const img = isLeft ? npcLeftImgs[variantIndex] : npcRightImgs[variantIndex];
+  if (img.complete && img.naturalWidth > 0) {
+    ctx.drawImage(img, npc.x - CHAR_WIDTH / 2, npc.y - CHAR_HEIGHT / 2, CHAR_WIDTH, CHAR_HEIGHT);
+  } else {
+    ctx.fillStyle = '#ff6b35';
+    ctx.beginPath();
+    ctx.arc(npc.x, npc.y, 20, 0, Math.PI * 2);
+    ctx.fill();
+  }
+};
+
+const drawPlayer = (ctx: CanvasRenderingContext2D): void => {
+  if (spawner.hasBonus('radius')) {
+    ctx.strokeStyle = 'rgba(255,255,255,0.4)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(player.x, player.y + FEET_OFFSET, BONUS_PICKUP_RADIUS, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+
+  const pImg = getPlayerImg();
+  if (pImg.complete && pImg.naturalWidth > 0) {
+    ctx.drawImage(pImg, player.x - CHAR_WIDTH / 2, player.y - CHAR_HEIGHT / 2, CHAR_WIDTH, CHAR_HEIGHT);
+  } else {
+    ctx.fillStyle = '#4dabf7';
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.arc(player.x, player.y, player.radius, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+  }
 };
 
 const render = (): void => {
@@ -284,41 +322,14 @@ const render = (): void => {
     }
   }
 
-  const npcs = npcManager.getNPCs();
-  for (let i = 0; i < npcs.length; i++) {
-    const npc = npcs[i];
-    const variantIndex = i % npcLeftImgs.length;
-    const isLeft = npc.direction === -1;
-    const img = isLeft ? npcLeftImgs[variantIndex] : npcRightImgs[variantIndex];
-    if (img.complete && img.naturalWidth > 0) {
-      ctx.drawImage(img, npc.x - CHAR_WIDTH / 2, npc.y - CHAR_HEIGHT / 2, CHAR_WIDTH, CHAR_HEIGHT);
-    } else {
-      ctx.fillStyle = '#ff6b35';
-      ctx.beginPath();
-      ctx.arc(npc.x, npc.y, 20, 0, Math.PI * 2);
-      ctx.fill();
-    }
-  }
+  const characters = [
+    ...npcManager.getNPCs().map((npc) => ({ y: npc.y + FEET_OFFSET, draw: () => drawNpc(ctx, npc) })),
+    { y: player.y + FEET_OFFSET, draw: () => drawPlayer(ctx) },
+    ...OCCLUDERS.map((item, index) => ({ y: item.sortY, draw: () => drawOccluder(ctx, index) }))
+  ].sort((a, b) => a.y - b.y);
 
-  if (spawner.hasBonus('radius')) {
-    ctx.strokeStyle = 'rgba(255,255,255,0.4)';
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.arc(player.x, player.y, BONUS_PICKUP_RADIUS, 0, Math.PI * 2);
-    ctx.stroke();
-  }
-
-  const pImg = getPlayerImg();
-  if (pImg.complete && pImg.naturalWidth > 0) {
-    ctx.drawImage(pImg, player.x - CHAR_WIDTH / 2, player.y - CHAR_HEIGHT / 2, CHAR_WIDTH, CHAR_HEIGHT);
-  } else {
-    ctx.fillStyle = '#4dabf7';
-    ctx.strokeStyle = '#ffffff';
-    ctx.lineWidth = 3;
-    ctx.beginPath();
-    ctx.arc(player.x, player.y, player.radius, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
+  for (const character of characters) {
+    character.draw();
   }
 };
 
@@ -341,7 +352,6 @@ onUnmounted(() => {
   window.removeEventListener('keyup', onKeyUp);
   window.removeEventListener('blur', onWindowBlur);
   cancelAnimationFrame(animationFrameId);
-  if (tickInterval !== null) clearInterval(tickInterval);
 });
 </script>
 

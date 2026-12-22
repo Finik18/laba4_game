@@ -1,4 +1,11 @@
-import { Obstacle } from '../types/game';
+import { FEET_OFFSET } from './mapObjects';
+
+interface SolidRect {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
 
 const KEY_LEFT = ['KeyA', 'ArrowLeft'];
 const KEY_RIGHT = ['KeyD', 'ArrowRight'];
@@ -6,10 +13,25 @@ const KEY_UP = ['KeyW', 'ArrowUp'];
 const KEY_DOWN = ['KeyS', 'ArrowDown'];
 const ALL_KEYS = [...KEY_LEFT, ...KEY_RIGHT, ...KEY_UP, ...KEY_DOWN];
 
-const PLAY_LEFT = 260;
-const PLAY_RIGHT = 1340;
-const PLAY_TOP = 220;
-const PLAY_BOTTOM = 700;
+const PLAY_LEFT = 30;
+const PLAY_RIGHT = 1570;
+const PLAY_TOP = 40;
+const PLAY_BOTTOM = 810;
+const FEET_RADIUS = 12;
+
+export type Facing = 'up' | 'down' | 'left' | 'right';
+
+export const resolveFacing = (dx: number, dy: number, current: Facing): Facing => {
+  const absX = Math.abs(dx);
+  const absY = Math.abs(dy);
+  const horizontal: Facing = dx > 0 ? 'right' : 'left';
+  const vertical: Facing = dy > 0 ? 'down' : 'up';
+
+  if (absX > absY + 0.001) return horizontal;
+  if (absY > absX + 0.001) return vertical;
+  if (current === horizontal || current === vertical) return current;
+  return horizontal;
+};
 
 export class Player {
   public x: number;
@@ -50,7 +72,7 @@ export class Player {
     this.clearInput();
   }
 
-  public update(deltaTime: number, obstacles: Obstacle[], speedMultiplier: number = 1): void {
+  public update(deltaTime: number, obstacles: SolidRect[], speedMultiplier: number = 1): void {
     const dt = Math.min(deltaTime, 0.05);
 
     let dirX = (this.isAnyPressed(KEY_RIGHT) ? 1 : 0) - (this.isAnyPressed(KEY_LEFT) ? 1 : 0);
@@ -82,13 +104,14 @@ export class Player {
     return Math.max(min, Math.min(value, max));
   }
 
-  private collidesWithAny(x: number, y: number, obstacles: Obstacle[]): boolean {
+  private collidesWithAny(x: number, y: number, obstacles: SolidRect[]): boolean {
+    const feetY = y + FEET_OFFSET;
     for (const obs of obstacles) {
       const closestX = this.clamp(x, obs.x, obs.x + obs.width);
-      const closestY = this.clamp(y, obs.y, obs.y + obs.height);
+      const closestY = this.clamp(feetY, obs.y, obs.y + obs.height);
       const dx = x - closestX;
-      const dy = y - closestY;
-      if (dx * dx + dy * dy < this.radius * this.radius) {
+      const dy = feetY - closestY;
+      if (dx * dx + dy * dy < FEET_RADIUS * FEET_RADIUS) {
         return true;
       }
     }
