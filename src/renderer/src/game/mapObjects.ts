@@ -83,7 +83,7 @@ export const GROUND_BLOCKS: MapRect[] = GROUND_BLOCKS_IMAGE.map(fromImage);
 
 export const OCCLUDERS: MapOccluder[] = OCCLUDERS_IMAGE.map((item) => ({
   id: item.id,
-  src: `/assets/sprites/obj_${item.id}.png`,
+  src: `./assets/sprites/obj_${item.id}.png`,
   sortY: item.sortY * SCALE_Y,
   ...fromImage(item.rect)
 }));

@@ -1,10 +1,10 @@
 class AudioManager {
-  private bgm = new Audio('/assets/audio/bgm.mp3');
-  private ambient = new Audio('/assets/audio/ambient_park.mp3');
-  private stepSound = new Audio('/assets/audio/step.wav');
-  private pickupSound = new Audio('/assets/audio/pickup.wav');
-  private tickSound = new Audio('/assets/audio/tick.wav');
-  private gongSound = new Audio('/assets/audio/gong.wav');
+  private bgm = new Audio('./assets/audio/bgm.mp3');
+  private ambient = new Audio('./assets/audio/ambient_park.mp3');
+  private stepSound = new Audio('./assets/audio/step.wav');
+  private pickupSound = new Audio('./assets/audio/pickup.wav');
+  private tickSound = new Audio('./assets/audio/tick.wav');
+  private gongSound = new Audio('./assets/audio/gong.wav');
 
   private lastStepTime = 0;
   private lastTickTime = 0;
